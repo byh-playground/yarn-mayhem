@@ -1,4 +1,4 @@
-name: Verify source and deploy Pages
+name: Verify GameKit browser release and deploy Pages
 on:
   pull_request:
   push:
@@ -26,8 +26,7 @@ jobs:
         run: |
           npx playwright install chromium
           npm run check
-      - name: Publish original files without game build
-        if: github.ref == 'refs/heads/main'
+      - name: Stage browser sources
         run: |
           mkdir -p _site
           cp index.html _site/index.html
@@ -36,6 +35,22 @@ jobs:
           cp manifest.webmanifest sw.js _site/
           cp -R pwa _site/pwa
           touch _site/.nojekyll
+      - name: Check out pinned GameKit browser tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: byh-playground/bloom-gamekit
+          ref: v0.69.13
+          path: .browser-kit
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /browser-build.mjs
+            /browser-loader.js
+      - name: Bundle and verify the staged release
+        run: |
+          npm install --prefix .browser-kit --ignore-scripts --no-package-lock --no-save --no-audit --no-fund esbuild@0.28.2
+          node .browser-kit/browser-build.mjs stage _site
+          node .browser-kit/browser-build.mjs verify _site
       - name: Publish bloom-game.json with the Nightly tag name
         if: hashFiles('_site/index.html') != ''
         run: |
